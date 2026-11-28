@@ -20,7 +20,7 @@ _ok1 = {'merge-tree','merge-base','grep','check-ignore','diff','diff-index','dif
 class GitRes(str):
     "Git output text for display, with raw `stdout`, `stderr` and `returncode`"
     def __new__(cls, stdout, stderr, returncode=0):
-        self = super().__new__(cls, (stdout + stderr).strip())
+        self = super().__new__(cls, (stdout + stderr).rstrip('\r\n'))
         self.stdout,self.stderr,self.returncode = stdout,stderr,returncode
         return self
 
@@ -55,7 +55,7 @@ def callgit(
     ok_exit=None, # Extra accepted exit codes (default: 1 for `_ok1` commands)
     runner=None, # Replaces the local subprocess: `(path, args, pre) -> (stdout, stderr, returncode)`
 ):
-    "Run git in `path`; its `GitRes` displays stripped output and retains raw stdout/stderr"
+    "Run git in `path`; its `GitRes` strips trailing newlines for display and retains raw stdout/stderr"
     out,err,rc = (runner or _runlocal)(path, list(args), pre=_depr_uname(uname, pre))
     return _gitres(args, out, err, rc, ok_exit)
 
