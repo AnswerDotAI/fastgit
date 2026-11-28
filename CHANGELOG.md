@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.1.6
+
+### New Features
+
+- Strip only trailing newlines in GitRes and require Python 3.11+ ([#18](https://github.com/AnswerDotAI/fastgit/issues/18))
+
+
 ## 0.1.5
 
 ### New Features
