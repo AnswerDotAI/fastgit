@@ -4,7 +4,6 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fastgit"
-dynamic = ["version"]
 description = "Use git from python, fast"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -13,6 +12,7 @@ authors = [{name = "Jeremy Howard", email = "github@jhoward.fastmail.fm"}]
 keywords = ['git', 'python']
 classifiers = ["Natural Language :: English", "Intended Audience :: Developers", "Development Status :: 3 - Alpha", "Programming Language :: Python :: 3", "Programming Language :: Python :: 3 :: Only"]
 dependencies = ['fastcore>=1.12.27']
+version = "0.1.7"
 
 [project.urls]
 Repository = "https://github.com/AnswerDotAI/fastgit"
@@ -20,9 +20,6 @@ Documentation = "https://AnswerDotAI.github.io/fastgit/"
 
 [project.entry-points.fastship]
 fastgit = "fastgit._modidx:d"
-
-[tool.setuptools.dynamic]
-version = {attr = "fastgit.__version__"}
 
 [tool.setuptools.packages.find]
 include = ["fastgit"]
