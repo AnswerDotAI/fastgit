@@ -44,29 +44,18 @@ class Git:
         **kwargs           # Flags: short keys `-k v`, long `--key=v` (`_` to `-`; `True` bare, `False` omitted); `__` passes paths after `--`
     ):
         "Run `git cmd` in `self.d`, returning a `GitRes` or `None` on failure without `raise_exc` (an awaitable when `sync=False`)."
-        paths = [str(p) for p in listify(kwargs.pop('__', None) or [])]
-        args = listify(args)
-        kwargs = {k:v for k,v in kwargs.items() if v is not False}
-        def _short(k): return len(k)==1 or (len(k)<=3 and k.isalnum() and (o:=_longopts(cmd)) and f'--{k}' not in o)
-        args += concat((f'-{k}', str(v)) for k,v in kwargs.items() if _short(k) and v is not True)
-        args += [f'-{k}' for k,v in kwargs.items() if _short(k) and v is True]
-        args += [f'--{k.replace("_","-")}={v}' for k,v in kwargs.items() if not _short(k) and v is not True]
-        args += [f'--{k.replace("_","-")}' for k,v in kwargs.items() if not _short(k) and v is True]
-        if paths: args += ['--'] + paths
-        f = self._run if self._sync else self._arun
-        return f(cmd, args, mute_errors, ifnone(raise_exc, self.raise_exc), ok_exit)
+        argv = _argv(cmd, args, kwargs)
+        raise_exc = ifnone(raise_exc, self.raise_exc)
+        def error(e):
+            if raise_exc: raise e
+            if not mute_errors: print(f"ERROR: git {' '.join(map(str, argv))}: {e.stderr.strip()}")
+        if not self._sync: return self._arun(argv, ok_exit, error)
+        try: return callgit(self.d, *argv, pre=self.pre, ok_exit=ok_exit, runner=self.runner)
+        except CalledProcessError as e: error(e)
 
-    def _run(self, cmd, args, mute_errors, raise_exc, ok_exit):
-        try: return callgit(self.d, cmd, *args, pre=self.pre, ok_exit=ok_exit, runner=self.runner)
-        except CalledProcessError as e: self._err(e, cmd, args, mute_errors, raise_exc)
-
-    async def _arun(self, cmd, args, mute_errors, raise_exc, ok_exit):
-        try: return await acallgit(self.d, cmd, *args, pre=self.pre, ok_exit=ok_exit, runner=self.runner)
-        except CalledProcessError as e: self._err(e, cmd, args, mute_errors, raise_exc)
-
-    def _err(self, e, cmd, args, mute_errors, raise_exc):
-        if raise_exc: raise e
-        if not mute_errors: print(f"ERROR: git {' '.join(map(str, [cmd, *args]))}: {e.stderr.strip()}")
+    async def _arun(self, argv, ok_exit, error):
+        try: return await acallgit(self.d, *argv, pre=self.pre, ok_exit=ok_exit, runner=self.runner)
+        except CalledProcessError as e: error(e)
 
     def __getattr__(self, nm):
         if nm.startswith('_'): raise AttributeError(nm)
@@ -156,9 +145,8 @@ def get_top(
 _ok1 = {'merge-tree', 'merge-base', 'grep', 'check-ignore', 'diff', 'diff-index', 'diff-files', 'diff-tree', 'show-ref', 'config', 'rev-parse'}
 
 
-def _gitcmd(path, *args, pre=None):
-    cmd = ['git', '-C', str(Path(path).expanduser().resolve())] + list(args)
-    return [*pre, *cmd] if pre else cmd
+def _gitcmd(path, args, pre):
+    return [*(pre or ()), 'git', '-C', str(Path(path).expanduser().resolve()), *args]
 
 
 def _depr_uname(uname, pre):
@@ -174,17 +162,27 @@ def _gitres(args, out, err, returncode, ok_exit):
     return GitRes(out, err, returncode)
 
 
-def _runlocal(path, args, pre=None):
-    r = subprocess.run(_gitcmd(path, *args, pre=pre), capture_output=True, text=True)
+def _runlocal(path, args, pre):
+    r = subprocess.run(_gitcmd(path, args, pre), capture_output=True, text=True)
     return r.stdout, r.stderr, r.returncode
 
 
-async def _arunlocal(path, args, pre=None):
-    cmd = _gitcmd(path, *args, pre=pre)
-    p = await asyncio.create_subprocess_exec(*cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+async def _arunlocal(path, args, pre):
+    p = await asyncio.create_subprocess_exec(*_gitcmd(path, args, pre), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     out, err = await p.communicate()
     return out.decode(), err.decode(), p.returncode
 
+
+def _argv(cmd, args, kwargs):
+    paths = listify(kwargs.pop('__', None) or [])
+    def short(k): return len(k)==1 or (len(k)<=3 and k.isalnum() and bool(opts:=_longopts(cmd)) and '--'+k not in opts)
+    shorts,longs = partition((k for k,v in kwargs.items() if v is not False), short)
+    opts = concat(('-'+k, str(kwargs[k])) for k in shorts if kwargs[k] is not True)
+    opts += ['-'+k for k in shorts if kwargs[k] is True]
+    longs = [('--'+k.replace('_', '-'), kwargs[k]) for k in longs]
+    opts += [f'{k}={v}' for k,v in longs if v is not True] + [k for k,v in longs if v is True]
+    if paths: opts += ['--', *map(str, paths)]
+    return [cmd, *args, *opts]
 
 @cache
 def _longopts(cmd):
