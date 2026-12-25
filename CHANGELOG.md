@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.1.7
+
+### Bug Fixes
+
+- Distinguish custom runner exceptions from Git exit statuses ([#19](https://github.com/AnswerDotAI/fastgit/pull/19)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.1.6
 
 ### New Features
