@@ -7,7 +7,7 @@ g = Git("~/repo", runner=lambda p, a, pre=None: ("main\n", "", 0))
 assert g.current_branch == "main"
 ```
 
-By default, errors print a terse one-line message and return `None` (pass `raise_exc=True` to raise `subprocess.CalledProcessError`). Read-only query commands where git uses exit code `1` to mean "no" (`diff`, `grep`, `merge-base`, `merge-tree`, `rev-parse`, `config`, `show-ref`, `check-ignore`) succeed by default; override per call with `ok_exit`. Pass `pre` to wrap argv (such as `['sudo', '-u', 'alice']`) or `runner` to replace local subprocess execution.
+By default, failed git commands print an error and return `None` (pass `raise_exc=True` to raise `subprocess.CalledProcessError`). Read-only query commands where git uses exit code `1` to mean "no" (`diff`, `grep`, `merge-base`, `merge-tree`, `rev-parse`, `config`, `show-ref`, `check-ignore`) succeed by default; override per call with `ok_exit`. Pass `pre` to wrap argv (such as `['sudo', '-u', 'alice']`) or `runner` to replace local subprocess execution. Exceptions from a custom runner propagate regardless of `raise_exc` or `mute_errors`.
 """
 # - order: 1
 # - title: Core API
@@ -32,7 +32,8 @@ class Git:
         sync:bool=True,     # Run synchronously (`True`) or return awaitables via asyncio subprocesses (`False`)?
         runner=None,        # Custom runner `(path, args, pre) -> (stdout, stderr, returncode)` (async when `sync=False`)
     ):
-        self.d, self.pre, self.raise_exc, self._sync, self.runner = Path(d), pre, raise_exc, sync, runner
+        self.d, self.pre, self.raise_exc = Path(d), pre, raise_exc
+        self.runner = runner or (_runlocal if sync else _arunlocal)
 
     def __call__(
         self,
@@ -46,16 +47,8 @@ class Git:
         "Run `git cmd` in `self.d`, returning a `GitRes` or `None` on failure without `raise_exc` (an awaitable when `sync=False`)."
         argv = _argv(cmd, args, kwargs)
         raise_exc = ifnone(raise_exc, self.raise_exc)
-        def error(e):
-            if raise_exc: raise e
-            if not mute_errors: print(f"ERROR: git {' '.join(map(str, argv))}: {e.stderr.strip()}")
-        if not self._sync: return self._arun(argv, ok_exit, error)
-        try: return callgit(self.d, *argv, pre=self.pre, ok_exit=ok_exit, runner=self.runner)
-        except CalledProcessError as e: error(e)
-
-    async def _arun(self, argv, ok_exit, error):
-        try: return await acallgit(self.d, *argv, pre=self.pre, ok_exit=ok_exit, runner=self.runner)
-        except CalledProcessError as e: error(e)
+        result = self.runner(self.d, argv, pre=self.pre)
+        return then(result, lambda r: _gitres(argv, r, ok_exit, raise_exc, mute_errors))
 
     def __getattr__(self, nm):
         if nm.startswith('_'): raise AttributeError(nm)
@@ -116,8 +109,8 @@ def callgit(
     runner=None,    # Custom runner `(path, args, pre) -> (stdout, stderr, returncode)`
 ) -> GitRes:        # Combined output string carrying raw `stdout`, `stderr`, and `returncode`
     "Run `git` synchronously in `path`, raising `CalledProcessError` on disallowed non-zero exit codes."
-    out, err, rc = (runner or _runlocal)(path, list(args), pre=_depr_uname(uname, pre))
-    return _gitres(args, out, err, rc, ok_exit)
+    result = (runner or _runlocal)(path, list(args), pre=_depr_uname(uname, pre))
+    return _gitres(args, result, ok_exit)
 
 
 async def acallgit(
@@ -129,17 +122,18 @@ async def acallgit(
     runner=None,    # Custom async runner `async (path, args, pre) -> (stdout, stderr, returncode)`
 ) -> GitRes:        # Combined output string carrying raw `stdout`, `stderr`, and `returncode`
     "Run `git` asynchronously in `path` via an `asyncio` subprocess."
-    out, err, rc = await (runner or _arunlocal)(path, list(args), pre=_depr_uname(uname, pre))
-    return _gitres(args, out, err, rc, ok_exit)
+    result = await (runner or _arunlocal)(path, list(args), pre=_depr_uname(uname, pre))
+    return _gitres(args, result, ok_exit)
 
 
 def get_top(
     folder:str|Path, # Directory to inspect
-    runner=None,     # Optional custom runner passed to `callgit`
+    runner=None,     # Custom runner as for `callgit`
 ) -> GitRes | None:  # Top-level repository path, or `None` if not in a git worktree
     "Return the git repository root for `folder`, or `None` if `folder` is not inside a git worktree."
-    try: return callgit(folder, 'rev-parse', '--show-toplevel', runner=runner)
-    except CalledProcessError: return None
+    args = ['rev-parse', '--show-toplevel']
+    result = (runner or _runlocal)(folder, args, pre=None)
+    return _gitres(args, result, None, raise_exc=False, mute_errors=True)
 
 
 _ok1 = {'merge-tree', 'merge-base', 'grep', 'check-ignore', 'diff', 'diff-index', 'diff-files', 'diff-tree', 'show-ref', 'config', 'rev-parse'}
@@ -156,10 +150,12 @@ def _depr_uname(uname, pre):
     return ['/usr/bin/sudo', '-u', uname]
 
 
-def _gitres(args, out, err, returncode, ok_exit):
+def _gitres(args, result, ok_exit, raise_exc=True, mute_errors=False):
+    out, err, rc = result
     if ok_exit is None: ok_exit = 1 if args and args[0] in _ok1 else 0
-    if returncode not in (0, *listify(ok_exit)): raise CalledProcessError(returncode, ['git', *args], out, err)
-    return GitRes(out, err, returncode)
+    if rc in (0, *listify(ok_exit)): return GitRes(out, err, rc)
+    if raise_exc: raise CalledProcessError(rc, ['git', *args], out, err)
+    if not mute_errors: print(f"ERROR: git {' '.join(map(str, args))}: {err.strip()}")
 
 
 def _runlocal(path, args, pre):
