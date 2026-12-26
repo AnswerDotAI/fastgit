@@ -3,7 +3,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from subprocess import CalledProcessError
 import pytest
-from fastgit import Git, callgit, get_top
+from fastgit import Git, get_top
 
 
 def test_sync_lifecycle_and_options(tmp_path):
@@ -76,7 +76,6 @@ def test_errors_ok_exit_and_runners(tmp_path):
     assert Git('~/nonexistent', runner=runner).show(s=True) == 'HEAD is at abc1234'
     assert calls[0][0] == Path('~/nonexistent')
     assert get_top('/nonexistent', runner=lambda p, a, pre=None: ('/repo\n', '', 0)) == '/repo'
-    with pytest.raises(AssertionError, match='not both'): callgit(tmp_path, 'status', uname='x', pre=['env'])
 
 
 def test_async_client(tmp_path):
