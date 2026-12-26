@@ -103,26 +103,24 @@ class GitRes(str):
 def callgit(
     path:str|Path,  # Directory to run `git -C` in
     *args,          # `git` subcommand and arguments
-    uname:str=None, # Deprecated; use `pre`
     pre:list[str]=None, # Optional argv prefix, e.g. a sudo wrapper
     ok_exit=None,   # Extra accepted exit codes (default: `1` for `_ok1` query commands)
     runner=None,    # Custom runner `(path, args, pre) -> (stdout, stderr, returncode)`
 ) -> GitRes:        # Combined output string carrying raw `stdout`, `stderr`, and `returncode`
     "Run `git` synchronously in `path`, raising `CalledProcessError` on disallowed non-zero exit codes."
-    result = (runner or _runlocal)(path, list(args), pre=_depr_uname(uname, pre))
+    result = (runner or _runlocal)(path, list(args), pre=pre)
     return _gitres(args, result, ok_exit)
 
 
 async def acallgit(
     path:str|Path,  # Directory to run `git -C` in
     *args,          # `git` subcommand and arguments
-    uname:str=None, # Deprecated; use `pre`
     pre:list[str]=None, # Optional argv prefix, e.g. a sudo wrapper
     ok_exit=None,   # Extra accepted exit codes (default: `1` for `_ok1` query commands)
     runner=None,    # Custom async runner `async (path, args, pre) -> (stdout, stderr, returncode)`
 ) -> GitRes:        # Combined output string carrying raw `stdout`, `stderr`, and `returncode`
     "Run `git` asynchronously in `path` via an `asyncio` subprocess."
-    result = await (runner or _arunlocal)(path, list(args), pre=_depr_uname(uname, pre))
+    result = await (runner or _arunlocal)(path, list(args), pre=pre)
     return _gitres(args, result, ok_exit)
 
 
@@ -141,13 +139,6 @@ _ok1 = {'merge-tree', 'merge-base', 'grep', 'check-ignore', 'diff', 'diff-index'
 
 def _gitcmd(path, args, pre):
     return [*(pre or ()), 'git', '-C', str(Path(path).expanduser().resolve()), *args]
-
-
-def _depr_uname(uname, pre):
-    assert not (uname and pre), "Pass `uname` or `pre`, not both"
-    if not uname: return pre
-    warn("`uname` is deprecated; pass e.g `pre=['/usr/bin/sudo','-u',uname]` instead", DeprecationWarning, stacklevel=4)
-    return ['/usr/bin/sudo', '-u', uname]
 
 
 def _gitres(args, result, ok_exit, raise_exc=True, mute_errors=False):
