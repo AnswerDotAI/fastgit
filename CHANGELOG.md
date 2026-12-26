@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.1.8
+
+### Breaking Changes
+
+- Remove the deprecated uname argument from callgit and acallgit ([#20](https://github.com/AnswerDotAI/fastgit/pull/20)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.1.7
 
 ### Bug Fixes
