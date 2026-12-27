@@ -83,6 +83,12 @@ class Git:
         "Return the currently checked-out branch name."
         return self.branch('--show-current')
 
+    @property
+    def origin_branch(self):
+        "Default branch recorded in origin/HEAD, or None if unknown."
+        ref = self.symbolic_ref('refs/remotes/origin/HEAD', mute_errors=True, raise_exc=False)
+        return then(ref, lambda r: r.removeprefix('refs/remotes/origin/') if r else None)
+
 
 """## Low-level command helpers
 
