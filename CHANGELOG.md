@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.1.9
+
+### New Features
+
+- Read the default branch recorded in origin/HEAD ([#21](https://github.com/AnswerDotAI/fastgit/pull/21)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.1.8
 
 ### Breaking Changes
